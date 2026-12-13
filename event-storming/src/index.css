@@ -4,7 +4,9 @@
    `w-screen h-screen`, which `.flow-app` below replaces). */
 
 :root {
-    --policy-bg: #58058e9f;
+    /* Opaque equivalent of #58058e9f over light canvas to avoid alpha-blended
+       compositor layer thrashing when zooming. */
+    --policy-bg: #9763b9;
     --policy-border: #8b6fa3;
 }
 
@@ -663,7 +665,10 @@ body,
    `is-focus-root` class; this section only draws the ring and the hint.
    ──────────────────────────────────────────────────────────────────────── */
 
-.react-flow__node,
+/* Avoid `transition: opacity` (and `will-change` / `backface-visibility`) on
+   `.react-flow__node` and `.react-flow__viewport`: promoting hundreds of cards
+   or a tall viewport into GPU compositor layers exhausts GPU tile/layer memory
+   on large graphs and causes cards to flash or disappear when zooming. */
 .react-flow__edge-path {
   transition: opacity 0.18s ease;
 }

@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { flattenSchema } from "../../flow/schema";
 import type { LabelNodeData } from "../../flow/layout";
@@ -94,9 +95,12 @@ function SchemaLineView({ line }: { line: SchemaLine }) {
   );
 }
 
-export default function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
+function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
   const showSchema = data.schemaExpanded ?? false;
-  const schemaLines = data.payload ? flattenSchema(data.payload, data.dtos, 0, new Set()) : null;
+  const schemaLines = useMemo(
+    () => (data.payload ? flattenSchema(data.payload, data.dtos, 0, new Set()) : null),
+    [data.payload, data.dtos],
+  );
 
   return (
     <>
@@ -259,3 +263,5 @@ export default function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) 
     </>
   );
 }
+
+export default memo(LabelNode);

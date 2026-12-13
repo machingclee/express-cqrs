@@ -278,7 +278,7 @@ Interactions:
 | drag a context badge | moves the whole context box with its cards |
 | double-click a card | copies its name to the clipboard; the label flashes `✓ Copied` for 1.5s (context boxes are skipped, as in the reference) |
 | click `▸ Schema (n)` | opens the payload schema inside the card |
-| type in search (`/` to focus) | matches open in a popover directly under the box — commands, events, policies, each invariant, queries, results, context boxes and actors — while non-matching cards also dim. A space means "anything in between" (`Create Folder` matches `CreateFolderCommand`, `folder_id` and "a Notes folder"); `↑` / `↓` and `Enter` pick a result. Typing replaces a card/context focus, and clicking a card clears the query — the drawing shows one focus at a time |
+| type in search (`⌘P` / `Ctrl+P` or `/` to focus) | matches open in a popover directly under the box — commands, events, policies, each invariant, queries, results, context boxes and actors — while non-matching cards also dim. A space means "anything in between" (`Create Folder` matches `CreateFolderCommand`, `folder_id` and "a Notes folder"); `↑` / `↓` and `Enter` pick a result. Typing replaces a card/context focus, and clicking a card clears the query — the drawing shows one focus at a time |
 | `Enter` on a search result (or click it) | selects that card, switches to its tab when needed, and centres it on the canvas |
 | `Esc` in the search box | clears the query, closes the list and shows the whole drawing again |
 | **Reload** | re-reads `GET /docs/commands` (the diagram tracks the running code) |

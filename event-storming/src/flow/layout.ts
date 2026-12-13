@@ -22,10 +22,12 @@ import {
   POLICY_NODE_WIDTH,
   POLICY_X,
   RESULT_STYLE,
+  SUB_CONTEXT_GAP,
   VERTICAL_SPACING,
 } from "./theme";
 import type {
   CommandModel,
+  ContextModel,
   DtoMap,
   EventModel,
   FieldMap,
@@ -38,11 +40,12 @@ import type {
  * Geometry and node styling of `echarge-event-storming-component`, applied to
  * this backend's graph.
  *
- * The reference puts every card inside a bounded-context *group node* and gives
- * it `parentId`, so dragging the group badge moves the whole context and
- * dragging a card moves just that card. That structure is reproduced here:
- * groups are emitted before their children (React Flow requires it), positions
- * are relative to the parent, and every node is draggable.
+ * Dotted bounded context names such as `"A.B"` form a hierarchy: container `A`
+ * encloses sub-context `B` via React Flow `parentId`, with `extent: "parent"`,
+ * relative coordinates, and ascending `depth` z-index ordering. Groups are
+ * emitted parent-before-child so React Flow resolves coordinates cleanly, and
+ * dragging any node inside `B` cascades resize upward to keep `B` and `A`
+ * enclosing their contents.
  */
 
 export type LayoutTab = "commands" | "queries";
@@ -64,7 +67,7 @@ export interface LabelNodeData extends Record<string, unknown> {
 
 export interface PolicyNodeData extends Record<string, unknown> {
   label: string;
-  /** Set for ~1.5s after a double-click copied the label. */
+  /** Set for ~1.5s after a double-click copied the label; the card shows "✓ Copied". */
   copied?: boolean;
   flows: PolicyFlowView[];
 }
@@ -73,6 +76,7 @@ export interface GroupNodeData extends Record<string, unknown> {
   label: string;
   fullName: string;
   depth: number;
+  minTopPadding?: number;
 }
 
 export interface LayoutOptions {
@@ -109,57 +113,29 @@ export const nodeId = {
   group: (name: string) => `group:${name}`,
 };
 
-/**
- * Column geometry. The three columns are fixed; only the gap between the
- * command and event columns grows, because that is the gap the undo/redo shape
- * fills — a dozen commands announcing the same event all need their own vertical
- * run between those two columns. `EVENT_X` / `POLICY_X` in `theme.ts` stay the
- * base positions (and the reference's), and a quiet graph still draws them.
- */
 const BASE_COMMAND_EVENT_GAP = EVENT_X - (COMMAND_X + NODE_WIDTH_PX);
 const EVENT_POLICY_GAP = POLICY_X - (EVENT_X + NODE_WIDTH_PX);
-
-/** Room between the actor column and the command/query column. */
 const ACTOR_COMMAND_GAP = COMMAND_X - ACTOR_X - ACTOR_NODE_WIDTH_PX;
 
-/** Preferred distance between two parallel vertical runs in one gap. */
 const LANE_STEP = 25;
-/**
- * Room reserved per extra run when sizing a gap. Slightly tighter than
- * `LANE_STEP`: a dozen runs at 25px would push the columns apart for no gain,
- * and at 18px they are still separate lines at a normal zoom.
- */
 const LANE_GROWTH = 18;
-/** Closest a run may sit to the card it bends in front of. */
 const LANE_PADDING = 14;
-/** Handles sit this far outside their card (see `.react-flow__handle-*`). */
 const HANDLE_INSET = 8;
-/**
- * How far the command → event gap may grow. Beyond this the step shrinks
- * instead of the drawing widening further.
- */
 const MAX_COMMAND_EVENT_GAP = 300;
 
 const GROUP_X = ACTOR_X - GROUP_PADDING;
 const REL_ACTOR_X = GROUP_PADDING;
 const REL_COMMAND_X = COMMAND_X - ACTOR_X + GROUP_PADDING;
 
-/** The strip a gap's vertical runs may occupy, inset from both handle lines. */
 function laneRoom(gap: number): number {
   return Math.max(0, gap - 2 * (HANDLE_INSET + LANE_PADDING));
 }
 
-/** How wide the gap must be to seat `lanes` runs at `LANE_GROWTH` each. */
 function laneGap(lanes: number, base: number): number {
   if (lanes <= 1) return base;
   return Math.max(base, 2 * (HANDLE_INSET + LANE_PADDING) + (lanes - 1) * LANE_GROWTH);
 }
 
-/**
- * The busiest command → event strip in the graph: how many edges meet at one
- * event, or leave one command. Lanes are assigned from the measured runs later;
- * this only decides how much room to reserve between the columns.
- */
 function commandEventLanes(graph: FlowGraph): number {
   const perEvent = new Map<string, number>();
   let perCommand = 0;
@@ -245,7 +221,6 @@ function actorHeight(name: string): number {
 }
 
 function policyHeight(policy: PolicyModel): number {
-  // header (30px name + rule) + "Invariants" row + one block per flow.
   const flows = Math.max(1, policy.rules.length + policy.links.length);
   return 150 + flows * 96;
 }
@@ -253,15 +228,6 @@ function policyHeight(policy: PolicyModel): number {
 /** A placed card, in canvas coordinates, with its estimated height. */
 type Placement = { x: number; y: number; w: number; h: number };
 
-/**
- * Give the command → event edges their horizontal offsets.
- *
- * Runs are measured from the cards' vertical centres (where React Flow puts a
- * left/right handle), then coloured across the whole column by `laneOffsets`, so
- * edges that would overlap get different trunks and edges that never meet may
- * share one. Runs are relative to the middle of the gap, which is what
- * `SpreadStepEdge` adds to `centerX`.
- */
 function applyCommandEventLanes(
   edges: Edge[],
   placed: Map<string, Placement>,
@@ -304,10 +270,6 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
   const { tab, expandedSchemas, onToggleSchema } = options;
   const dtos = tab === "queries" ? graph.queryDtos : graph.dtos;
 
-  /**
-   * The event column moves right when many command → event edges meet there, so
-   * each of them can have a vertical run of its own instead of stacking on one.
-   */
   const eventGap = Math.min(
     laneGap(
       tab === "commands" ? commandEventLanes(graph) : 1,
@@ -316,11 +278,13 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
     MAX_COMMAND_EVENT_GAP,
   );
   const eventX = COMMAND_X + NODE_WIDTH_PX + eventGap;
-  const policyX = eventX + NODE_WIDTH_PX + EVENT_POLICY_GAP;
+  const basePolicyX = eventX + NODE_WIDTH_PX + EVENT_POLICY_GAP;
   const relEventX = eventX - ACTOR_X + GROUP_PADDING;
-  const groupWidth = eventX + NODE_WIDTH_PX - ACTOR_X + 2 * GROUP_PADDING;
+  const baseGroupWidth = eventX + NODE_WIDTH_PX - ACTOR_X + 2 * GROUP_PADDING;
 
-  const nodes: Node[] = [];
+  const groupNodes: Node[] = [];
+  const cardNodes: Node[] = [];
+  const policyNodes: Node[] = [];
   const edges: Edge[] = [];
   const placed = new Map<string, Placement>();
 
@@ -346,31 +310,56 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
     onToggleSchema,
   });
 
-  let cursorY = 0;
+  const contextByName = new Map<string, ContextModel>(
+    graph.contexts.map((context) => [context.name, context]),
+  );
 
-  for (const context of graph.contexts) {
-    const hasContent =
+  const hasTabContent = (context: ContextModel): boolean => {
+    const direct =
       tab === "queries"
         ? context.queries.length > 0
-        : context.commands.length > 0 ||
-          context.events.length > 0 ||
-          context.policies.length > 0;
-    if (!hasContent) continue;
+        : context.commands.length > 0 || context.events.length > 0;
+    if (direct) return true;
+    return context.children.some((childName) => {
+      const child = contextByName.get(childName);
+      return child ? hasTabContent(child) : false;
+    });
+  };
 
+  let cursorY = 0;
+  let maxRootGroupRight = GROUP_X + baseGroupWidth;
+
+  /**
+   * Recursively lays out a context and its nested sub-contexts.
+   * Top-level contexts use absolute canvas coordinates; sub-contexts use
+   * coordinates relative to their parent group (`parentId` + `extent: "parent"`).
+   */
+  const layoutContextNode = (
+    context: ContextModel,
+    parentGroupId: string | null,
+    parentStartY: number,
+    parentCanvasX: number,
+  ): { height: number; width: number } => {
     const groupId = nodeId.group(context.name);
     const groupY = cursorY;
+    const isSub = parentGroupId !== null;
+    const canvasX = isSub ? parentCanvasX + GROUP_PADDING : GROUP_X;
+    const cardZIndex = context.depth * 10 + 1;
+
     let innerY = groupY + GROUP_TOP_PADDING;
+    let placedDirect = false;
 
     if (tab === "commands") {
       for (const command of context.commands) {
         const id = nodeId.command(command.name);
         if (placed.has(id)) continue;
+        placedDirect = true;
 
         const expanded = isExpanded(id);
         const height = commandHeight(command, graph.dtos, expanded);
         const relY = innerY - groupY;
 
-        nodes.push({
+        cardNodes.push({
           id,
           type: "labelNode",
           data: labelData({
@@ -383,14 +372,15 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           }),
           position: { x: REL_COMMAND_X, y: relY },
           parentId: groupId,
+          zIndex: cardZIndex,
           style: { ...COMMAND_STYLE },
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
           draggable: true,
         });
-        placed.set(id, { x: COMMAND_X, y: innerY, w: NODE_WIDTH_PX, h: height });
+        placed.set(id, { x: canvasX + REL_COMMAND_X, y: innerY, w: NODE_WIDTH_PX, h: height });
 
-        // Events of this command stack to its right.
+        // Events of this command stack to its right inside the same context group.
         let eventY = innerY;
         let rowBottom = innerY + height;
         command.emits.forEach((eventName) => {
@@ -403,7 +393,7 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           }
           const expandedEvent = isExpanded(eventId);
           const eHeight = eventHeight(event, graph.dtos, expandedEvent);
-          nodes.push({
+          cardNodes.push({
             id: eventId,
             type: "labelNode",
             data: labelData({
@@ -413,12 +403,13 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
             }),
             position: { x: relEventX, y: eventY - groupY },
             parentId: groupId,
+            zIndex: cardZIndex,
             style: { ...EVENT_STYLE },
             sourcePosition: Position.Right,
             targetPosition: Position.Left,
             draggable: true,
           });
-          placed.set(eventId, { x: eventX, y: eventY, w: NODE_WIDTH_PX, h: eHeight });
+          placed.set(eventId, { x: canvasX + relEventX, y: eventY, w: NODE_WIDTH_PX, h: eHeight });
           eventY += Math.max(eHeight, 60) + (EVENT_STACK_GAP - 60);
           rowBottom = Math.max(rowBottom, eventY);
         });
@@ -426,14 +417,14 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
         innerY = rowBottom + COMMAND_BLOCK_GAP;
       }
 
-      // Events no command row here placed: external events, and events a
-      // handler emits from another context.
+      // Events declared in this context that were not placed by a command row above.
       for (const event of context.events) {
         const eventId = nodeId.event(event.name);
         if (placed.has(eventId)) continue;
+        placedDirect = true;
         const expandedEvent = isExpanded(eventId);
         const eHeight = eventHeight(event, graph.dtos, expandedEvent);
-        nodes.push({
+        cardNodes.push({
           id: eventId,
           type: "labelNode",
           data: labelData({
@@ -443,16 +434,17 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           }),
           position: { x: relEventX, y: innerY - groupY },
           parentId: groupId,
+          zIndex: cardZIndex,
           style: { ...EVENT_STYLE },
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
           draggable: true,
         });
-        placed.set(eventId, { x: eventX, y: innerY, w: NODE_WIDTH_PX, h: eHeight });
+        placed.set(eventId, { x: canvasX + relEventX, y: innerY, w: NODE_WIDTH_PX, h: eHeight });
         innerY += Math.max(eHeight, 60) + (EVENT_STACK_GAP - 60);
       }
 
-      // Actors, aligned with the first command each one starts.
+      // Actors, aligned with the first command each one starts in this context.
       const actorFirstY = new Map<string, number>();
       for (const command of context.commands) {
         const rect = placed.get(nodeId.command(command.name));
@@ -469,18 +461,19 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
         const y = Math.max(preferred, actorY);
         const id = nodeId.actor(context.name, actor);
         const height = actorHeight(actor);
-        nodes.push({
+        cardNodes.push({
           id,
           type: "labelNode",
           data: labelData({ id, label: actor, icon: "person" }),
           position: { x: REL_ACTOR_X, y: y - groupY },
           parentId: groupId,
+          zIndex: cardZIndex,
           style: { ...ACTOR_STYLE },
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
           draggable: true,
         });
-        placed.set(id, { x: ACTOR_X, y, w: ACTOR_NODE_WIDTH_PX, h: height });
+        placed.set(id, { x: canvasX + REL_ACTOR_X, y, w: ACTOR_NODE_WIDTH_PX, h: height });
         actorY = y + height + 24;
         innerY = Math.max(innerY, actorY);
       }
@@ -488,13 +481,14 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
       for (const query of context.queries) {
         const queryId = nodeId.query(query.name);
         if (placed.has(queryId)) continue;
+        placedDirect = true;
         const expanded = isExpanded(queryId);
         const qHeight = queryLabelHeight(query, graph.queryDtos, expanded);
         const resultId = nodeId.result(query.name);
         const hasResult =
           Boolean(query.resultName) || Object.keys(query.resultPayload).length > 0;
 
-        nodes.push({
+        cardNodes.push({
           id: queryId,
           type: "labelNode",
           data: labelData({
@@ -507,12 +501,13 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           }),
           position: { x: REL_COMMAND_X, y: innerY - groupY },
           parentId: groupId,
+          zIndex: cardZIndex,
           style: { ...COMMAND_STYLE },
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
           draggable: true,
         });
-        placed.set(queryId, { x: COMMAND_X, y: innerY, w: NODE_WIDTH_PX, h: qHeight });
+        placed.set(queryId, { x: canvasX + REL_COMMAND_X, y: innerY, w: NODE_WIDTH_PX, h: qHeight });
 
         let rHeight = qHeight;
         if (hasResult) {
@@ -525,7 +520,7 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
             expanded: expandedResult,
             charsPerLine: 40,
           });
-          nodes.push({
+          cardNodes.push({
             id: resultId,
             type: "labelNode",
             data: labelData({
@@ -538,12 +533,13 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
             }),
             position: { x: relEventX, y: innerY - groupY },
             parentId: groupId,
+            zIndex: cardZIndex,
             style: { ...RESULT_STYLE },
             sourcePosition: Position.Right,
             targetPosition: Position.Left,
             draggable: true,
           });
-          placed.set(resultId, { x: eventX, y: innerY, w: NODE_WIDTH_PX, h: rHeight });
+          placed.set(resultId, { x: canvasX + relEventX, y: innerY, w: NODE_WIDTH_PX, h: rHeight });
         }
 
         innerY += Math.max(qHeight, rHeight) + COMMAND_BLOCK_GAP;
@@ -565,50 +561,87 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
         const y = Math.max(preferred, actorY);
         const id = nodeId.actor(context.name, actor);
         const height = actorHeight(actor);
-        nodes.push({
+        cardNodes.push({
           id,
           type: "labelNode",
           data: labelData({ id, label: actor, icon: "person" }),
           position: { x: REL_ACTOR_X, y: y - groupY },
           parentId: groupId,
+          zIndex: cardZIndex,
           style: { ...ACTOR_STYLE },
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
           draggable: true,
         });
-        placed.set(id, { x: ACTOR_X, y, w: ACTOR_NODE_WIDTH_PX, h: height });
+        placed.set(id, { x: canvasX + REL_ACTOR_X, y, w: ACTOR_NODE_WIDTH_PX, h: height });
         actorY = y + height + 24;
         innerY = Math.max(innerY, actorY);
       }
     }
 
-    const contentBottom = Math.max(innerY - COMMAND_BLOCK_GAP, groupY + GROUP_TOP_PADDING + 40);
-    const groupHeight = contentBottom - groupY + GROUP_PADDING;
+    let groupEndY = placedDirect
+      ? Math.max(innerY - COMMAND_BLOCK_GAP, groupY + GROUP_TOP_PADDING + 40) + GROUP_PADDING
+      : groupY + GROUP_TOP_PADDING;
 
-    // Groups first: React Flow needs a parent before its children.
-    nodes.unshift({
+    const visibleChildren = context.children
+      .map((childName) => contextByName.get(childName))
+      .filter((child): child is ContextModel => Boolean(child && hasTabContent(child)));
+
+    let maxChildWidth = 0;
+    if (visibleChildren.length > 0) {
+      cursorY = groupEndY;
+      visibleChildren.forEach((child, index) => {
+        if (placedDirect || index > 0) {
+          cursorY += SUB_CONTEXT_GAP;
+        }
+        const childResult = layoutContextNode(child, groupId, groupY, canvasX);
+        maxChildWidth = Math.max(maxChildWidth, childResult.width);
+      });
+      groupEndY = cursorY + GROUP_PADDING;
+    }
+
+    const groupHeight = Math.max(groupEndY - groupY, GROUP_TOP_PADDING + 40 + GROUP_PADDING);
+    const groupWidth = Math.max(
+      baseGroupWidth,
+      maxChildWidth > 0 ? maxChildWidth + GROUP_PADDING * 2 : 0,
+    );
+
+    groupNodes.push({
       id: groupId,
       type: "groupNode",
       data: {
         label: context.label,
         fullName: context.name,
         depth: context.depth,
+        minTopPadding: GROUP_TOP_PADDING,
       } satisfies GroupNodeData,
-      position: { x: GROUP_X, y: groupY },
+      position: {
+        x: isSub ? GROUP_PADDING : GROUP_X,
+        y: isSub ? groupY - parentStartY : groupY,
+      },
       width: groupWidth,
       height: groupHeight,
+      parentId: parentGroupId ?? undefined,
+      extent: isSub ? ("parent" as const) : undefined,
       draggable: true,
       selectable: true,
       focusable: true,
-      zIndex: 0,
+      zIndex: context.depth * 10,
       style: { width: groupWidth, height: groupHeight },
     });
 
-    cursorY = groupY + groupHeight + CONTEXT_GAP;
+    cursorY = groupY + groupHeight + (context.depth === 0 ? CONTEXT_GAP : 0);
+    return { height: groupHeight, width: groupWidth };
+  };
+
+  const roots = graph.contexts.filter((context) => context.parent === null && hasTabContent(context));
+  for (const root of roots) {
+    const result = layoutContextNode(root, null, 0, 0);
+    maxRootGroupRight = Math.max(maxRootGroupRight, GROUP_X + result.width);
   }
 
-  // Policies sit in their own column, as in the reference (they are not part of
-  // a context box because a policy can route across contexts).
+  // Policies sit in their own column to the right of the widest enclosing root context box.
+  const policyX = Math.max(basePolicyX, maxRootGroupRight + EVENT_POLICY_GAP - GROUP_PADDING);
   if (tab === "commands") {
     let policyY = 0;
     for (const policy of graph.policies) {
@@ -625,7 +658,7 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           ? centres.reduce((sum, centre) => sum + centre, 0) / centres.length - height / 2
           : policyY;
       const y = Math.max(0, ideal, policyY);
-      nodes.push({
+      policyNodes.push({
         id: nodeId.policy(policy.name),
         type: "policyNode",
         data: {
@@ -649,13 +682,16 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
     }
   }
 
+  // React Flow requires parents before children: sort group nodes by depth ascending, then cards & policies.
+  groupNodes.sort((a, b) => {
+    const depthA = (a.data as GroupNodeData).depth ?? 0;
+    const depthB = (b.data as GroupNodeData).depth ?? 0;
+    if (depthA !== depthB) return depthA - depthB;
+    return a.id.localeCompare(b.id);
+  });
+  const nodes: Node[] = [...groupNodes, ...cardNodes, ...policyNodes];
+
   // ── Edges ────────────────────────────────────────────────────────────────
-  /**
-   * Offsets for `count` parallel runs in a forward gap. The step shrinks when
-   * the gap is too narrow to hold them at the preferred spacing, so a fan never
-   * ends up drawn across a card. Omit `gap` for the open canvas behind a policy,
-   * where 25px always fits.
-   */
   const spreadArrows = (count: number, index: number, gap = 0) => {
     if (count <= 1) return 0;
     const step = gap > 0 ? Math.min(LANE_STEP, laneRoom(gap) / (count - 1)) : LANE_STEP;
@@ -691,11 +727,7 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           target: nodeId.event(eventName),
           type: "spreadStep",
           data: {
-            // The lane pass below fills in `spread` over the whole column: the
-            // runs that must not stack are the ones meeting at this event, not
-            // just this command's own emissions.
             channel: "command-event",
-            // Timing belongs to this emission, not to the event type.
             postCommit: command.postCommitEmits.includes(eventName),
           },
           animated: true,
@@ -709,18 +741,12 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
       const policyPlacement = placed.get(nodeId.policy(policy.name));
       if (!policyPlacement) continue;
 
-      // One edge per reaction, not per event name: a policy with two listeners
-      // on the same event draws two arrows, each into the row of its own
-      // reaction. Same flow list as the node data above, so the row indices and
-      // the handles the card renders cannot drift apart.
       const routing = policyRouting(policyFlows(policy));
 
       const incoming: { event: string; handle: string }[] = routing.incoming.map((edge) => ({
         event: edge.event,
         handle: policyHandles.target(edge.row),
       }));
-      // An event the card does not name at all (older payloads, where rows are
-      // derived from rules) still gets its arrow, at the card's centre.
       const namedEvents = new Set(incoming.map((edge) => edge.event));
       for (const eventName of policy.listensTo) {
         if (eventName === "DomainEvent" || namedEvents.has(eventName)) continue;
@@ -775,7 +801,6 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
             id: `wildcard-${event.name}-${policy.name}`,
             source: nodeId.event(event.name),
             target: nodeId.policy(policy.name),
-            // A wildcard is not one rule row; it attaches to the card's centre.
             targetHandle: policyHandles.targetCentre,
             type: "spreadStep",
             animated: false,
@@ -823,18 +848,14 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
     }
   }
 
-  // Command → event runs are assigned over the whole column: the ones that must
-  // not stack are the ones meeting at the same event or leaving the same command.
   if (tab === "commands") applyCommandEventLanes(edges, placed, eventGap);
 
-  // Canvas extent, for fit-view and the mini-map.
-  let width = GROUP_X + groupWidth;
+  let width = maxRootGroupRight;
   let height = cursorY - CONTEXT_GAP;
   for (const rect of placed.values()) {
     width = Math.max(width, rect.x + rect.w);
     height = Math.max(height, rect.y + rect.h);
   }
-  // Only reserve the policy column when the graph actually has policies.
   if (graph.policies.length > 0 && tab === "commands") {
     width = Math.max(width, policyX + Number.parseInt(POLICY_NODE_WIDTH, 10));
   }

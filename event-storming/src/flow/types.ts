@@ -125,6 +125,8 @@ export interface RichQuery {
 export interface RichPolicyFlow {
   fromEvent: string | null;
   toCommand: string | null;
+  /** All commands dispatched by this reaction (when a listener sends more than one). */
+  toCommands?: string[];
   invariant?: string | null;
   fromEventContext?: string | null;
   /**

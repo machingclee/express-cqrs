@@ -22,7 +22,7 @@ import { WILDCARD_EVENT, type FlowGraph } from "../flow/types";
  *     becomes `/Create.*Folder/i`), matching names, contexts, actors, payload
  *     fields, routes and policy rules;
  *   - the popover lists label, context/route, routing for a rule, and the kind;
- *   - `↑` / `↓` move, `Enter` opens, `Esc` clears, `/` focuses the box.
+ *   - `↑` / `↓` move, `Enter` opens, `Esc` clears, `⌘P` / `Ctrl+P` or `/` focuses the box.
  *
  * Typing also keeps the graph's own search dimming (see `flow/focus.ts`), so
  * the matches are visible on the canvas as well as in the list.
@@ -30,6 +30,10 @@ import { WILDCARD_EVENT, type FlowGraph } from "../flow/types";
 
 const MAX_RESULTS = 12;
 const LIST_ID = "flow-search-results";
+const IS_MAC =
+  typeof navigator !== "undefined" &&
+  /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+const SHORTCUT_HINT = IS_MAC ? "⌘P" : "Ctrl+P";
 
 type SearchKind =
   | "command"
@@ -183,6 +187,7 @@ export function buildSearchItems(graph: FlowGraph): SearchItem[] {
         ...policy.links.flatMap((link) => [
           link.fromEvent ?? "",
           link.toCommand ?? "",
+          ...(link.toCommands ?? []),
           link.invariant ?? "",
         ]),
       ],
@@ -195,7 +200,11 @@ export function buildSearchItems(graph: FlowGraph): SearchItem[] {
       const rule = (link.invariant ?? "").trim();
       if (!rule) return;
       linkedRules.add(rule);
-      const trigger = [link.fromEvent, policy.name, link.toCommand].filter(Boolean).join(" → ");
+      const commandsLabel =
+        link.toCommands && link.toCommands.length > 0
+          ? link.toCommands.join(", ")
+          : link.toCommand;
+      const trigger = [link.fromEvent, policy.name, commandsLabel].filter(Boolean).join(" → ");
       addItem(
         items,
         {
@@ -207,7 +216,12 @@ export function buildSearchItems(graph: FlowGraph): SearchItem[] {
           nodeId: nodeId.policy(policy.name),
           tab: "commands",
         },
-        [link.fromEvent ?? "", link.toCommand ?? "", link.invariant ?? ""],
+        [
+          link.fromEvent ?? "",
+          link.toCommand ?? "",
+          ...(link.toCommands ?? []),
+          link.invariant ?? "",
+        ],
       );
     });
     // Older payloads carry rules without listener-level routing.
@@ -422,7 +436,7 @@ export default function SearchBar({ graph, value, onChange, onNavigate }: Search
     setActiveIndex((index) => Math.min(index, Math.max(results.length - 1, 0)));
   }, [results.length]);
 
-  // "/" focuses the box, as in the reference (and this app before it).
+  // Cmd+P / Ctrl+P (and "/" when not typing) focus the search box.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -430,10 +444,18 @@ export default function SearchBar({ graph, value, onChange, onNavigate }: Search
         target?.tagName === "INPUT" ||
         target?.tagName === "TEXTAREA" ||
         target?.isContentEditable === true;
-      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const isCommandP =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "p";
+      const isSlash =
+        event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (isCommandP || isSlash) {
+        if (!inputRef.current || inputRef.current.disabled) return;
         event.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
+        inputRef.current.focus();
+        inputRef.current.select();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -506,7 +528,7 @@ export default function SearchBar({ graph, value, onChange, onNavigate }: Search
         ref={inputRef}
         className="flow-search-input"
         value={value}
-        placeholder="Search names, payload fields…  ( / )"
+        placeholder={`Search names, payload fields…  (${SHORTCUT_HINT} or /)`}
         disabled={!graph}
         role="combobox"
         aria-expanded={showPopover}

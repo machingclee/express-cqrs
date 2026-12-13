@@ -17,6 +17,7 @@ import type { PolicyModel } from "./types";
 export interface PolicyFlowView {
   fromEvent: string | null;
   toCommand: string | null;
+  toCommands: string[];
   invariant: string;
   /**
    * The reaction this row belongs to. Rows of one reaction share it, so a
@@ -49,37 +50,48 @@ export const policyHandles = {
  */
 export function policyFlows(policy: PolicyModel): PolicyFlowView[] {
   if (policy.links.length > 0) {
-    return policy.links.map((link, index) => ({
-      fromEvent: link.fromEvent,
-      toCommand: link.toCommand,
-      invariant: link.invariant ?? "",
-      // A payload that names its listener methods groups the rows of one
-      // reaction together; an explicit flow is a reaction of its own.
-      group: link.listener === undefined ? `flow:${index}` : `listener:${link.listener}`,
-    }));
+    return policy.links.map((link, index) => {
+      const toCommands =
+        link.toCommands !== undefined
+          ? link.toCommands
+          : link.toCommand
+            ? [link.toCommand]
+            : [];
+      return {
+        fromEvent: link.fromEvent,
+        toCommand: toCommands[0] ?? null,
+        toCommands,
+        invariant: link.invariant ?? "",
+        // A payload that names its listener methods groups the rows of one
+        // reaction together; an explicit flow is a reaction of its own.
+        group: link.listener === undefined ? `flow:${index}` : `listener:${link.listener}`,
+      };
+    });
   }
   if (policy.rules.length > 0) {
     return policy.rules.map((rule) => {
       const fromEvent = policy.listensTo.find((event) => event !== "DomainEvent") ?? null;
-      const toCommand = policy.sends[0] ?? null;
+      const toCommands = [...policy.sends];
       return {
         fromEvent,
-        toCommand,
+        toCommand: toCommands[0] ?? null,
+        toCommands,
         invariant: rule,
         // Without per-listener data every rule is tagged with the same routing;
-        // one arrow is all the card can honestly claim.
-        group: `route:${fromEvent ?? ""}->${toCommand ?? ""}`,
+        // one arrow per command is all the card can honestly claim.
+        group: `route:${fromEvent ?? ""}->${toCommands.join(",")}`,
       };
     });
   }
   const fromEvent = policy.listensTo.find((event) => event !== "DomainEvent") ?? null;
-  const toCommand = policy.sends[0] ?? null;
+  const toCommands = [...policy.sends];
   return [
     {
       fromEvent,
-      toCommand,
+      toCommand: toCommands[0] ?? null,
+      toCommands,
       invariant: policy.wildcard ? "Listens to every domain event." : "",
-      group: `route:${fromEvent ?? ""}->${toCommand ?? ""}`,
+      group: `route:${fromEvent ?? ""}->${toCommands.join(",")}`,
     },
   ];
 }
@@ -111,10 +123,12 @@ export function policyRouting(flows: PolicyFlowView[]): PolicyRouting {
       seenEvents.add(flow.group);
       incoming.push({ event: flow.fromEvent, row });
     }
-    const commandKey = `${flow.group}::${flow.toCommand}`;
-    if (flow.toCommand && !seenCommands.has(commandKey)) {
-      seenCommands.add(commandKey);
-      outgoing.push({ command: flow.toCommand, row });
+    for (const command of flow.toCommands) {
+      const commandKey = `${flow.group}::${command}`;
+      if (!seenCommands.has(commandKey)) {
+        seenCommands.add(commandKey);
+        outgoing.push({ command, row });
+      }
     }
   });
 

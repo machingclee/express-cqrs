@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -165,4 +166,4 @@ const SpreadStepEdge = ({
   );
 };
 
-export default SpreadStepEdge;
+export default memo(SpreadStepEdge);

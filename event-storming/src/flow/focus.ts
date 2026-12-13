@@ -64,8 +64,18 @@ function haystack(node: Node): string {
   const flows = data.flows;
   if (Array.isArray(flows)) {
     for (const flow of flows) {
-      const record = flow as { fromEvent?: string | null; toCommand?: string | null; invariant?: string };
-      parts.push(record.fromEvent ?? "", record.toCommand ?? "", record.invariant ?? "");
+      const record = flow as {
+        fromEvent?: string | null;
+        toCommand?: string | null;
+        toCommands?: string[];
+        invariant?: string;
+      };
+      parts.push(
+        record.fromEvent ?? "",
+        record.toCommand ?? "",
+        ...(record.toCommands ?? []),
+        record.invariant ?? "",
+      );
     }
   }
   return parts.join(" ");
@@ -168,8 +178,8 @@ export function focusGraph(
       next.className = node.className
         ? `${node.className} ${FOCUS_ROOT_CLASS}`
         : FOCUS_ROOT_CLASS;
-      // The ring of a clicked card must not be clipped by a neighbour's edge.
-      if (!isContextBox(node)) next.zIndex = 6;
+      // The ring of a clicked card must not be clipped by a neighbour's edge or nested group.
+      if (!isContextBox(node)) next.zIndex = Math.max(node.zIndex ?? 0, 100);
     }
     return next;
   });

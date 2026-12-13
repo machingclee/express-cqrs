@@ -41,6 +41,8 @@ export const ACTOR_NODE_WIDTH_PX = 160;
 export const GROUP_PADDING = 24;
 /** Extra top inset so the floating context badge (top: -18px) clears the first card. */
 export const GROUP_TOP_PADDING = 56;
+/** Vertical gap between nested sub-context boxes inside a parent context. */
+export const SUB_CONTEXT_GAP = 36;
 /** Gap between a context's command blocks (commands + their events). */
 export const COMMAND_BLOCK_GAP = 48;
 /** Gap between stacked event cards of one command. */
@@ -48,9 +50,11 @@ export const EVENT_STACK_GAP = 100;
 /** Horizontal gap between a query and its read model. */
 export const QUERY_COLUMN_GAP = 60;
 
-/** Card colours — `style.background` / `style.border` of the React Flow node. */
+/** Card colours — `style.background` / `style.border` of the React Flow node.
+ *  Opaque pre-blended equivalents of the original rgba() fills so cards do not
+ *  trigger stacked alpha-blending layer flicker in Chromium/WebKit when zoomed. */
 export const COMMAND_STYLE = {
-  background: "rgba(37,99,235,0.8)",
+  background: "#4c7fef",
   color: "#fff",
   border: "2px solid #1d4ed8",
   borderRadius: "8px",
@@ -60,7 +64,7 @@ export const COMMAND_STYLE = {
 } as const;
 
 export const EVENT_STYLE = {
-  background: "rgba(249,115,22,0.8)",
+  background: "#f58c44",
   color: "#fff",
   border: "2px solid #ea580c",
   borderRadius: "8px",
@@ -70,7 +74,7 @@ export const EVENT_STYLE = {
 } as const;
 
 export const ACTOR_STYLE = {
-  background: "rgba(250,204,21,0.9)",
+  background: "#f8d02c",
   color: "#1c1917",
   border: "2px solid #ca8a04",
   fontSize: FONT_SIZE,

@@ -212,9 +212,14 @@ function payloadOf(value: unknown, key: "command" | "event" | "query"): {
 }
 
 function normalizePolicyFlow(entry: Json): RichPolicyFlow {
+  const toCommand = asString(entry.toCommand) ?? null;
+  const parsedCommands = asStringArray(entry.toCommands);
+  const toCommands =
+    parsedCommands.length > 0 ? parsedCommands : toCommand ? [toCommand] : [];
   return {
     fromEvent: asString(entry.fromEvent) ?? null,
-    toCommand: asString(entry.toCommand) ?? null,
+    toCommand: toCommands[0] ?? null,
+    toCommands,
     invariant: asString(entry.invariant) ?? "",
     fromEventContext: asString(entry.fromEventContext) ?? null,
   };
@@ -235,9 +240,10 @@ function normalizePolicyListener(entry: Json): DomainFlowPolicyListener | null {
  *
  * Each `@EventListener` reaction is one event plus the commands it dispatches,
  * and its `@Invariant` rules justify that reaction. The card shows one numbered
- * row per rule, so a listener with more rules than commands repeats its routing
- * — and a listener with more commands than rules gets a row per command, so
- * every routing has a row of its own.
+ * row per rule (or one row when a listener has no `@Invariant`), and every row
+ * lists all commands that listener dispatches so multi-command reactions show
+ * every target command together instead of dropping or splitting them into
+ * empty "No rule text" rows.
  *
  * A wildcard listener (`DomainEvent`) reacts to everything rather than to one
  * event, so its rows carry no event tag, as before.
@@ -248,12 +254,13 @@ function policyLinksFromListeners(
   const links: RichPolicyFlow[] = [];
   listeners.forEach((listener, listenerIndex) => {
     const fromEvent = listener.event === WILDCARD_EVENT ? null : listener.event;
-    const sends: (string | null)[] = listener.sends.length > 0 ? listener.sends : [null];
-    const rows = Math.max(listener.rules.length, sends.length, 1);
+    const toCommands = [...listener.sends];
+    const rows = Math.max(listener.rules.length, 1);
     for (let row = 0; row < rows; row += 1) {
       links.push({
         fromEvent,
-        toCommand: sends[Math.min(row, sends.length - 1)],
+        toCommand: toCommands[0] ?? null,
+        toCommands,
         invariant: listener.rules[row] ?? "",
         // Two listeners may react to the same event; the row must remember
         // which reaction it belongs to or the second one loses its arrow.
@@ -332,7 +339,17 @@ function fromRichFlow(raw: Json): FlowGraph {
   const policies: PolicyModel[] = [];
   for (const [name, flows] of policyGroups) {
     const listensTo = [...new Set(flows.map((flow) => flow.fromEvent).filter((event): event is string => !!event))];
-    const sends = [...new Set(flows.map((flow) => flow.toCommand).filter((command): command is string => !!command))];
+    const sends = [
+      ...new Set(
+        flows.flatMap((flow) =>
+          flow.toCommands && flow.toCommands.length > 0
+            ? flow.toCommands
+            : flow.toCommand
+              ? [flow.toCommand]
+              : [],
+        ),
+      ),
+    ];
     policies.push({
       name,
       listensTo,

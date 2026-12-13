@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { NodeProps, Node } from "@xyflow/react";
 import type { GroupNodeData } from "../../flow/layout";
 
@@ -8,7 +9,7 @@ import type { GroupNodeData } from "../../flow/layout";
  * floating label badge re-enables them and doubles as the group's drag handle —
  * drag it and every card in the context moves with it.
  */
-export default function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
+function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
   const isSub = data.depth > 0;
 
   return (
@@ -58,3 +59,5 @@ export default function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
     </div>
   );
 }
+
+export default memo(GroupNode);

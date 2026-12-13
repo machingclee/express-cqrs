@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import {
   Handle,
   Position,
@@ -26,7 +26,7 @@ import { policyHandles } from "../../flow/policy";
  * (`--policy-bg`, `--policy-border`), so the card matches its stylesheet rather
  * than carrying hard-coded purples.
  */
-export default function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
+function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
   const nodeId = useNodeId();
   const updateNodeInternals = useUpdateNodeInternals();
 
@@ -190,20 +190,23 @@ export default function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                         </span>
                       )}
                       <span style={{ fontSize: "11px", opacity: 0.7 }}>→</span>
-                      {flow.toCommand ? (
-                        <span
-                          style={{
-                            display: "inline-block",
-                            background: "rgba(37,99,235,0.85)",
-                            border: "1px solid rgba(255,255,255,0.4)",
-                            borderRadius: "4px",
-                            padding: "1px 7px",
-                            fontSize: "16px",
-                            letterSpacing: "0.02em",
-                          }}
-                        >
-                          {flow.toCommand}
-                        </span>
+                      {flow.toCommands.length > 0 ? (
+                        flow.toCommands.map((command) => (
+                          <span
+                            key={command}
+                            style={{
+                              display: "inline-block",
+                              background: "rgba(37,99,235,0.85)",
+                              border: "1px solid rgba(255,255,255,0.4)",
+                              borderRadius: "4px",
+                              padding: "1px 7px",
+                              fontSize: "16px",
+                              letterSpacing: "0.02em",
+                            }}
+                          >
+                            {command}
+                          </span>
+                        ))
                       ) : (
                         <span
                           style={{
@@ -231,3 +234,5 @@ export default function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
     </div>
   );
 }
+
+export default memo(PolicyNode);
