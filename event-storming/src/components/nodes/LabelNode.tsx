@@ -3,6 +3,7 @@ import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { flattenSchema } from "../../flow/schema";
 import type { LabelNodeData } from "../../flow/layout";
 import type { SchemaLine } from "../../flow/types";
+import { highlightText } from "../highlight";
 
 /**
  * The label card of `echarge-event-storming-component`, ported: a centred label
@@ -41,7 +42,13 @@ const iconMap: Record<string, React.ReactNode> = {
   person: <PersonIcon />,
 };
 
-function SchemaLineView({ line }: { line: SchemaLine }) {
+function SchemaLineView({
+  line,
+  highlightQuery,
+}: {
+  line: SchemaLine;
+  highlightQuery?: string;
+}) {
   const padLeft = line.indent * 14;
 
   if (line.closeBrace) {
@@ -76,19 +83,19 @@ function SchemaLineView({ line }: { line: SchemaLine }) {
       }}
     >
       <span style={{ fontWeight: 600, opacity: 0.9, fontFamily: monoFont }}>
-        {line.fieldName}
+        {highlightText(line.fieldName, highlightQuery, "node-search-mark")}
       </span>
       <span style={{ opacity: 0.45 }}>:</span>
       {line.openDto ? (
         <>
           <span style={{ fontFamily: monoFont, opacity: 0.7, color: "#93c5fd" }}>
-            {line.typeName}
+            {highlightText(line.typeName, highlightQuery, "node-search-mark")}
           </span>
           <span style={{ fontFamily: monoFont, fontSize: "10px", opacity: 0.45 }}>{"{"}</span>
         </>
       ) : (
         <span style={{ fontStyle: "italic", opacity: 0.8, fontFamily: monoFont }}>
-          {line.typeName}
+          {highlightText(line.typeName, highlightQuery, "node-search-mark")}
         </span>
       )}
     </div>
@@ -143,7 +150,9 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
                   : {}),
               }}
             >
-              {data.copied ? "✓ Copied" : data.label}
+              {data.copied
+                ? "✓ Copied"
+                : highlightText(data.label, data.highlightQuery, "node-search-mark")}
             </span>
           </div>
 
@@ -158,7 +167,7 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
                 color: "rgba(255,255,255,0.95)",
               }}
             >
-              {data.summary}
+              {highlightText(data.summary, data.highlightQuery, "node-search-mark")}
             </div>
           )}
 
@@ -190,11 +199,15 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
                           letterSpacing: "0.02em",
                         }}
                       >
-                        {data.httpMethod}
+                        {highlightText(data.httpMethod, data.highlightQuery, "node-search-mark")}
                       </span>
                     </td>
                     <td style={{ width: "85%", textAlign: "left", paddingLeft: 6 }}>
-                      <span style={{ wordBreak: "break-all" }}>{data.path}</span>
+                      <span style={{ wordBreak: "break-all" }}>
+                        {data.path
+                          ? highlightText(data.path, data.highlightQuery, "node-search-mark")
+                          : null}
+                      </span>
                     </td>
                   </tr>
                 </tbody>
@@ -251,7 +264,11 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
                   }}
                 >
                   {schemaLines.map((line, index) => (
-                    <SchemaLineView key={index} line={line} />
+                    <SchemaLineView
+                      key={index}
+                      line={line}
+                      highlightQuery={data.highlightQuery}
+                    />
                   ))}
                 </div>
               )}

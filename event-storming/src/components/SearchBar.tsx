@@ -4,11 +4,11 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { nodeId, type LayoutTab } from "../flow/layout";
 import { buildTokenRegex, matchesQuery, queryTokens } from "../flow/search";
 import { WILDCARD_EVENT, type FlowGraph } from "../flow/types";
+import { highlightText } from "./highlight";
 
 /**
  * The search box of `echarge-event-storming-component`, ported to this app's
@@ -341,49 +341,6 @@ export function buildSearchItems(graph: FlowGraph): SearchItem[] {
   );
 }
 
-/**
- * Wrap the query's literal tokens in `<mark>`, merging overlaps. Matching is
- * the token regex, so the highlight is deliberately per-token: `Create Folder`
- * marks both halves of `CreateFolderCommand`.
- */
-function highlight(text: string, query: string): ReactNode {
-  const tokens = queryTokens(query);
-  if (tokens.length === 0) return text;
-
-  const lower = text.toLowerCase();
-  const intervals: Array<[number, number]> = [];
-  for (const token of tokens) {
-    const needle = token.toLowerCase();
-    let from = 0;
-    while (from <= lower.length) {
-      const index = lower.indexOf(needle, from);
-      if (index === -1) break;
-      intervals.push([index, index + needle.length]);
-      from = index + 1;
-    }
-  }
-  if (intervals.length === 0) return text;
-
-  intervals.sort((a, b) => a[0] - b[0]);
-  const merged: Array<[number, number]> = [intervals[0]];
-  for (let index = 1; index < intervals.length; index += 1) {
-    const previous = merged[merged.length - 1];
-    const current = intervals[index];
-    if (current[0] <= previous[1]) previous[1] = Math.max(previous[1], current[1]);
-    else merged.push(current);
-  }
-
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (const [start, end] of merged) {
-    if (start > cursor) parts.push(text.slice(cursor, start));
-    parts.push(<mark key={`${start}-${end}`}>{text.slice(start, end)}</mark>);
-    cursor = end;
-  }
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return <>{parts}</>;
-}
-
 interface SearchBarProps {
   graph: FlowGraph | null;
   value: string;
@@ -448,18 +405,25 @@ export default function SearchBar({ graph, value, onChange, onNavigate }: Search
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
         !event.shiftKey &&
-        event.key.toLowerCase() === "p";
+        (event.key.toLowerCase() === "p" || event.code === "KeyP");
       const isSlash =
         event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey;
-      if (isCommandP || isSlash) {
-        if (!inputRef.current || inputRef.current.disabled) return;
+      if (!isCommandP && !isSlash) return;
+
+      if (isCommandP) {
         event.preventDefault();
-        inputRef.current.focus();
-        inputRef.current.select();
+        event.stopPropagation();
       }
+      if (!inputRef.current || inputRef.current.disabled) return;
+      if (isSlash) {
+        event.preventDefault();
+      }
+      inputRef.current.focus({ preventScroll: true });
+      inputRef.current.select();
+      if (inputRef.current.value.trim()) setOpen(true);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   // Clicking anywhere else closes the list but keeps the query.
@@ -572,9 +536,9 @@ export default function SearchBar({ graph, value, onChange, onNavigate }: Search
                   aria-hidden
                 />
                 <span className="search-result-body">
-                  <span className="search-result-label">{highlight(item.label, value)}</span>
+                  <span className="search-result-label">{highlightText(item.label, value)}</span>
                   {item.sub && (
-                    <span className="search-result-sub">{highlight(item.sub, value)}</span>
+                    <span className="search-result-sub">{highlightText(item.sub, value)}</span>
                   )}
                   {item.trigger && (
                     <span className="search-result-trigger">{item.trigger}</span>

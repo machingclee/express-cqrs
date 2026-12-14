@@ -301,6 +301,14 @@ body,
     color: #3730a3;
 }
 
+.node-search-mark {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: #fef08a;
+    color: #0f172a;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.3);
+}
+
 /* ── Flow canvas toolbar ── */
 .flow-toolbar {
     position: absolute;

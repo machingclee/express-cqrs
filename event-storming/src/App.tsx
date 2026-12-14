@@ -10,9 +10,11 @@ import {
   loadFlowFromFile,
   loadFlowFromUrl,
 } from "./flow/load";
-import { buildLayout, type LayoutTab } from "./flow/layout";
+import { buildLayout, nodeId, type LayoutTab } from "./flow/layout";
 import { focusGraph } from "./flow/focus";
-import type { FlowGraph } from "./flow/types";
+import { flattenSchema } from "./flow/schema";
+import { queryTokens } from "./flow/search";
+import type { FieldMap, DtoMap, FlowGraph } from "./flow/types";
 
 const TOKEN_KEY = "backend-event-storming.token";
 
@@ -81,6 +83,43 @@ function downloadJson(graph: FlowGraph): void {
   anchor.download = `${slugify(graph.title)}.flow.json`;
   anchor.click();
   URL.revokeObjectURL(anchor.href);
+}
+
+function payloadMatchesQuery(
+  payload: FieldMap | undefined,
+  dtos: DtoMap | undefined,
+  query: string,
+): boolean {
+  if (!payload) return false;
+  const tokens = queryTokens(query).map((token) => token.toLowerCase());
+  if (tokens.length === 0) return false;
+  const lines = flattenSchema(payload, dtos, 0, new Set());
+  return lines.some((line) => {
+    const text = `${line.fieldName} ${line.typeName}`.toLowerCase();
+    return tokens.some((token) => text.includes(token));
+  });
+}
+
+function nodeMatchesPayload(graph: FlowGraph, targetId: string, query: string): boolean {
+  for (const command of graph.commands) {
+    if (nodeId.command(command.name) === targetId) {
+      return payloadMatchesQuery(command.payload, graph.dtos, query);
+    }
+  }
+  for (const event of graph.events) {
+    if (nodeId.event(event.name) === targetId) {
+      return payloadMatchesQuery(event.payload, graph.dtos, query);
+    }
+  }
+  for (const queryModel of graph.queries) {
+    if (nodeId.query(queryModel.name) === targetId) {
+      return payloadMatchesQuery(queryModel.payload, graph.queryDtos, query);
+    }
+    if (nodeId.result(queryModel.name) === targetId) {
+      return payloadMatchesQuery(queryModel.resultPayload, graph.queryDtos, query);
+    }
+  }
+  return false;
 }
 
 function EventStormingApp() {
@@ -218,16 +257,26 @@ function EventStormingApp() {
 
   /**
    * A search result: open the tab its card lives on, focus it, and ask the
-   * canvas to centre it. The query goes away so the focus hint describes what
-   * is on screen.
+   * canvas to centre it. Keep the query in the search box so the user can
+   * refine it or pick another match without retyping.
    */
-  const navigateToNode = useCallback((targetId: string, targetTab: LayoutTab) => {
-    setTab(targetTab);
-    setSearch("");
-    setSelectedId(targetId);
-    focusNonce.current += 1;
-    setFocusRequest({ id: targetId, nonce: focusNonce.current });
-  }, []);
+  const navigateToNode = useCallback(
+    (targetId: string, targetTab: LayoutTab) => {
+      setTab(targetTab);
+      setSelectedId(targetId);
+      if (graph && search.trim() && nodeMatchesPayload(graph, targetId, search)) {
+        setExpandedSchemas((previous) => {
+          if (previous.has(targetId)) return previous;
+          const next = new Set(previous);
+          next.add(targetId);
+          return next;
+        });
+      }
+      focusNonce.current += 1;
+      setFocusRequest({ id: targetId, nonce: focusNonce.current });
+    },
+    [graph, search],
+  );
 
   // A tab switch draws a different set of cards; drop an id that no longer
   // exists rather than dimming the whole drawing for a card that is gone. An id

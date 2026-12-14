@@ -10,6 +10,7 @@ import {
 import { POLICY_NODE_WIDTH } from "../../flow/theme";
 import type { PolicyNodeData } from "../../flow/layout";
 import { policyHandles } from "../../flow/policy";
+import { highlightText } from "../highlight";
 
 /**
  * The policy card of `echarge-event-storming-component`, read-only: the policy
@@ -66,7 +67,11 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
           fontWeight: data.copied ? 600 : "inherit",
         }}
       >
-        <span>{data.copied ? "✓ Copied" : data.label}</span>
+        <span>
+          {data.copied
+            ? "✓ Copied"
+            : highlightText(data.label, data.highlightQuery, "node-search-mark")}
+        </span>
       </div>
 
       <div
@@ -154,7 +159,9 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ marginBottom: 10 }}>
-                      {flow.invariant || (
+                      {flow.invariant ? (
+                        highlightText(flow.invariant, data.highlightQuery, "node-search-mark")
+                      ) : (
                         <span style={{ fontStyle: "italic", opacity: 0.6 }}>No rule text</span>
                       )}
                     </div>
@@ -171,7 +178,7 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                             letterSpacing: "0.02em",
                           }}
                         >
-                          {flow.fromEvent}
+                          {highlightText(flow.fromEvent, data.highlightQuery, "node-search-mark")}
                         </span>
                       ) : (
                         <span
@@ -204,7 +211,7 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                               letterSpacing: "0.02em",
                             }}
                           >
-                            {command}
+                            {highlightText(command, data.highlightQuery, "node-search-mark")}
                           </span>
                         ))
                       ) : (

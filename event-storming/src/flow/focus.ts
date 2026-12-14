@@ -167,6 +167,8 @@ export function focusGraph(
   if (!lit) return { nodes, edges, matches };
   const focused = lit;
   const rootId = selected?.id ?? null;
+  const searchQuery = options.search.trim() ? options.search : undefined;
+  const matchedSet = new Set(matches);
 
   const nextNodes = nodes.map((node) => {
     const next: Node = { ...node };
@@ -180,6 +182,12 @@ export function focusGraph(
         : FOCUS_ROOT_CLASS;
       // The ring of a clicked card must not be clipped by a neighbour's edge or nested group.
       if (!isContextBox(node)) next.zIndex = Math.max(node.zIndex ?? 0, 100);
+    }
+    const shouldHighlight =
+      searchQuery !== undefined &&
+      (rootId !== null ? node.id === rootId : matchedSet.has(node.id));
+    if (shouldHighlight) {
+      next.data = { ...node.data, highlightQuery: searchQuery };
     }
     return next;
   });

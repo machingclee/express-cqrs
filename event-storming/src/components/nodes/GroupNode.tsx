@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { NodeProps, Node } from "@xyflow/react";
 import type { GroupNodeData } from "../../flow/layout";
+import { highlightText } from "../highlight";
 
 /**
  * The bounded-context box of `echarge-event-storming-component`, ported.
@@ -54,7 +55,7 @@ function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
         }}
       >
         {isSub && <span style={{ opacity: 0.45, fontSize: "12px", fontWeight: 500 }}>↳</span>}
-        {isSub ? data.label : data.fullName}
+        {highlightText(isSub ? data.label : data.fullName, data.highlightQuery, "node-search-mark")}
       </span>
     </div>
   );

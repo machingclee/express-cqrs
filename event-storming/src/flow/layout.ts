@@ -54,6 +54,8 @@ export interface LabelNodeData extends Record<string, unknown> {
   label: string;
   /** Set for ~1.5s after a double-click copied the label; the card shows "✓ Copied". */
   copied?: boolean;
+  /** Active search query whose tokens should be highlighted inside this card. */
+  highlightQuery?: string;
   summary?: string;
   httpMethod?: string;
   path?: string;
@@ -69,6 +71,8 @@ export interface PolicyNodeData extends Record<string, unknown> {
   label: string;
   /** Set for ~1.5s after a double-click copied the label; the card shows "✓ Copied". */
   copied?: boolean;
+  /** Active search query whose tokens should be highlighted inside this card. */
+  highlightQuery?: string;
   flows: PolicyFlowView[];
 }
 
@@ -77,6 +81,8 @@ export interface GroupNodeData extends Record<string, unknown> {
   fullName: string;
   depth: number;
   minTopPadding?: number;
+  /** Active search query whose tokens should be highlighted inside this badge. */
+  highlightQuery?: string;
 }
 
 export interface LayoutOptions {
@@ -730,8 +736,8 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
             channel: "command-event",
             postCommit: command.postCommitEmits.includes(eventName),
           },
-          animated: true,
-          style: { stroke: FLOW_EDGE_COLOR, strokeWidth: 2 },
+          animated: false,
+          style: { stroke: FLOW_EDGE_COLOR, strokeWidth: 2, strokeDasharray: "5 5" },
           markerEnd: { type: MarkerType.ArrowClosed, color: FLOW_EDGE_COLOR },
         });
       });
@@ -761,8 +767,8 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           targetHandle: handle,
           type: "spreadStep",
           data: { spread: spreadArrows(incoming.length, index, EVENT_POLICY_GAP) },
-          animated: true,
-          style: { stroke: POLICY_EDGE_COLOR, strokeWidth: 2 },
+          animated: false,
+          style: { stroke: POLICY_EDGE_COLOR, strokeWidth: 2, strokeDasharray: "5 5" },
           markerEnd: { type: MarkerType.ArrowClosed, color: POLICY_EDGE_COLOR },
         });
       });
@@ -785,8 +791,8 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           sourceHandle: handle,
           type: "spreadStep",
           data: { spread: spreadArrows(outgoing.length, index) },
-          animated: true,
-          style: { stroke: POLICY_EDGE_COLOR, strokeWidth: 2 },
+          animated: false,
+          style: { stroke: POLICY_EDGE_COLOR, strokeWidth: 2, strokeDasharray: "5 5" },
           markerEnd: { type: MarkerType.ArrowClosed, color: POLICY_EDGE_COLOR },
         });
       });
@@ -840,8 +846,8 @@ export function buildLayout(graph: FlowGraph, options: LayoutOptions): LayoutRes
           source: nodeId.query(query.name),
           target: nodeId.result(query.name),
           type: "spreadStep",
-          animated: true,
-          style: { stroke: FLOW_EDGE_COLOR, strokeWidth: 2 },
+          animated: false,
+          style: { stroke: FLOW_EDGE_COLOR, strokeWidth: 2, strokeDasharray: "5 5" },
           markerEnd: { type: MarkerType.ArrowClosed, color: FLOW_EDGE_COLOR },
         });
       }
