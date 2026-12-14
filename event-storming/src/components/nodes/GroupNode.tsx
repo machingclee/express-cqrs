@@ -55,7 +55,9 @@ function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
         }}
       >
         {isSub && <span style={{ opacity: 0.45, fontSize: "12px", fontWeight: 500 }}>↳</span>}
-        {highlightText(isSub ? data.label : data.fullName, data.highlightQuery, "node-search-mark")}
+        <span className="nodrag node-selectable-text">
+          {highlightText(isSub ? data.label : data.fullName, data.highlightQuery, "node-search-mark")}
+        </span>
       </span>
     </div>
   );

@@ -134,6 +134,7 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
             }}
           >
             <span
+              className="nodrag node-selectable-text"
               style={{
                 transition: "color 0.4s ease",
                 color: data.copied ? "#4ade80" : "inherit",
@@ -158,6 +159,7 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
 
           {data.summary && (
             <div
+              className="nodrag node-selectable-text"
               style={{
                 marginTop: 6,
                 fontSize: "13px",
@@ -190,6 +192,7 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
                   <tr>
                     <td style={{ width: "15%", verticalAlign: "top", whiteSpace: "nowrap" }}>
                       <span
+                        className="nodrag node-selectable-text"
                         style={{
                           background: "rgba(255,255,255,0.2)",
                           borderRadius: "4px",
@@ -203,7 +206,10 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
                       </span>
                     </td>
                     <td style={{ width: "85%", textAlign: "left", paddingLeft: 6 }}>
-                      <span style={{ wordBreak: "break-all" }}>
+                      <span
+                        className="nodrag node-selectable-text"
+                        style={{ wordBreak: "break-all" }}
+                      >
                         {data.path
                           ? highlightText(data.path, data.highlightQuery, "node-search-mark")
                           : null}
@@ -253,6 +259,7 @@ function LabelNode({ id, data }: NodeProps<Node<LabelNodeData>>) {
               </div>
               {showSchema && (
                 <div
+                  className="nodrag node-selectable-text"
                   style={{
                     display: "flex",
                     flexDirection: "column",

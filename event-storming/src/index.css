@@ -309,6 +309,12 @@ body,
     box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.3);
 }
 
+.node-selectable-text {
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+}
+
 /* ── Flow canvas toolbar ── */
 .flow-toolbar {
     position: absolute;

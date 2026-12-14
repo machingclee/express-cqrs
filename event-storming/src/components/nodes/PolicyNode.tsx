@@ -67,7 +67,7 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
           fontWeight: data.copied ? 600 : "inherit",
         }}
       >
-        <span>
+        <span className="nodrag node-selectable-text">
           {data.copied
             ? "✓ Copied"
             : highlightText(data.label, data.highlightQuery, "node-search-mark")}
@@ -158,7 +158,7 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                     </div>
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ marginBottom: 10 }}>
+                    <div className="nodrag node-selectable-text" style={{ marginBottom: 10 }}>
                       {flow.invariant ? (
                         highlightText(flow.invariant, data.highlightQuery, "node-search-mark")
                       ) : (
@@ -168,6 +168,7 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                       {flow.fromEvent ? (
                         <span
+                          className="nodrag node-selectable-text"
                           style={{
                             display: "inline-block",
                             background: "rgba(249,115,22,0.85)",
@@ -201,6 +202,7 @@ function PolicyNode({ data }: NodeProps<Node<PolicyNodeData>>) {
                         flow.toCommands.map((command) => (
                           <span
                             key={command}
+                            className="nodrag node-selectable-text"
                             style={{
                               display: "inline-block",
                               background: "rgba(37,99,235,0.85)",

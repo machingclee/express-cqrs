@@ -179,12 +179,16 @@ export default function FlowCanvas({
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 
   const onNodeClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => onNodeActivate(node),
+    (_event: React.MouseEvent, node: Node) => {
+      if (window.getSelection()?.toString()) return;
+      onNodeActivate(node);
+    },
     [onNodeActivate],
   );
 
   const onNodeDoubleClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
+    (event: React.MouseEvent, node: Node) => {
+      if ((event.target as HTMLElement | null)?.closest(".node-selectable-text")) return;
       if (node.type === "groupNode") return;
       const label = node.data?.label;
       if (typeof label !== "string" || label.length === 0) return;
